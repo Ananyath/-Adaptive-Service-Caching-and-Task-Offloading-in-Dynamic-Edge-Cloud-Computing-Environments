@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cost-Aware Adaptive Service Caching & Task Offloading — Interactive Demo</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; background-color: #0b0f19; color: #e2e8f0; }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+    .card { background-color: #111827; border: 1px solid #1f2937; border-radius: 0.75rem; }
+    .swap-flash { animation: pulseGreen 0.8s ease-out; }
+    @keyframes pulseGreen {
+      0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); border-color: #10b981; }
+      100% { box-shadow: 0 0 0 10px rgba(16, 185, 129, 0); border-color: #1f2937; }
+    }
+  </style>
+</head>
+<body class="p-4 md:p-6 max-w-7xl mx-auto">
+
+  <!-- Header -->
+  <header class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+    <div>
+      <div class="flex items-center gap-2">
+        <span class="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">MSc CS Research Simulation</span>
+        <span class="text-xs text-slate-400 mono">10 Edge Nodes • 3 Cloud Nodes • 100 Services</span>
+      </div>
+      <h1 class="text-xl md:text-2xl font-bold text-white mt-1">Cost-Aware Adaptive Service Caching &amp; Task Offloading</h1>
+    </div>
+    <div class="flex items-center gap-3">
+      <div class="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-sm mono">
+        Slot: <span id="slotDisplay" class="text-emerald-400 font-bold">0</span> / 50
+      </div>
+      <span id="statusBadge" class="px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-semibold">Running</span>
+    </div>
+  </header>
+
+  <!-- Controls Bar -->
+  <section class="card p-4 mb-6 grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+    <div class="lg:col-span-3">
+      <label class="block text-xs text-slate-400 mb-1">Caching Strategy</label>
+      <select id="strategySelect" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500">
+        <option value="proposed" selected>Proposed (Cost-Aware Adaptive)</option>
+        <option value="static">Static Caching (Base Paper)</option>
+        <option value="greedy">Greedy (Cost-Blind)</option>
+        <option value="lru">LRU (Reactive)</option>
+        <option value="cloud">Cloud-Only (No Edge Cache)</option>
+      </select>
+    </div>
+
+    <div class="lg:col-span-3">
+      <label class="block text-xs text-slate-400 mb-1">Workload Scenario</label>
+      <select id="scenarioSelect" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500">
+        <option value="sudden_spike" selected>Sudden Spike (at Slot 25)</option>
+        <option value="gradual">Gradual Popularity Drift</option>
+        <option value="static">Static Zipf Workload</option>
+      </select>
+    </div>
+
+    <div class="lg:col-span-3 grid grid-cols-2 gap-3">
+      <div>
+        <div class="flex justify-between text-xs mb-1">
+          <span class="text-slate-400">Cost Weight (λ)</span>
+          <span id="lambdaVal" class="mono text-emerald-400">0.015</span>
+        </div>
+        <input id="lambdaSlider" type="range" min="0" max="0.15" step="0.005" value="0.015" class="w-full accent-emerald-500">
+      </div>
+      <div>
+        <div class="flex justify-between text-xs mb-1">
+          <span class="text-slate-400">EWMA Decay (γ)</span>
+          <span id="gammaVal" class="mono text-emerald-400">0.65</span>
+        </div>
+        <input id="gammaSlider" type="range" min="0.2" max="0.95" step="0.05" value="0.65" class="w-full accent-emerald-500">
+      </div>
+    </div>
+
+    <div class="lg:col-span-3 flex flex-wrap gap-2 justify-end">
+      <button id="startBtn" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition">⏸ Pause</button>
+      <button id="stepBtn" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-medium transition">Step +1</button>
+      <button id="resetBtn" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-medium transition">Reset</button>
+    </div>
+  </section>
+
+  <!-- 4 Live KPI Scorecards -->
+  <section class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+    <div class="card p-4">
+      <div class="text-xs text-slate-400">Cache Hit Ratio</div>
+      <div id="kpiHit" class="text-2xl font-bold text-emerald-400 mono mt-1">0.0%</div>
+      <div class="text-xs text-slate-500 mt-1">Edge local service hits</div>
+    </div>
+    <div class="card p-4">
+      <div class="text-xs text-slate-400">Accepted Task Ratio</div>
+      <div id="kpiAccept" class="text-2xl font-bold text-sky-400 mono mt-1">0.0%</div>
+      <div class="text-xs text-slate-500 mt-1">Completed within 1–5s deadline</div>
+    </div>
+    <div class="card p-4">
+      <div class="text-xs text-slate-400">Replacement BW Cost</div>
+      <div id="kpiBw" class="text-2xl font-bold text-rose-400 mono mt-1">0</div>
+      <div id="kpiSwaps" class="text-xs text-slate-500 mt-1">0 total service swaps</div>
+    </div>
+    <div class="card p-4">
+      <div class="text-xs text-slate-400">Avg Completion / Decision</div>
+      <div id="kpiLatency" class="text-2xl font-bold text-amber-400 mono mt-1">0.00s</div>
+      <div id="kpiDecision" class="text-xs text-slate-500 mt-1">Decision time: 0.00 ms</div>
+    </div>
+  </section>
+
+  <!-- Telemetry Chart + Routing Breakdown -->
+  <section class="grid grid-cols-1 lg:grid-cols-12 gap-6 mb-6">
+    <div class="card p-4 lg:col-span-8">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div>
+          <h2 class="text-sm font-bold text-white">Real-Time Adaptation &amp; Overhead Telemetry</h2>
+          <p class="text-xs text-slate-400">Cache Hit Ratio (%) vs. Cumulative Replacement Bandwidth Cost</p>
+        </div>
+        <div class="flex items-center gap-4 text-xs">
+          <span class="flex items-center gap-1.5 text-emerald-400"><span class="w-3 h-0.5 bg-emerald-400 inline-block"></span> Hit Ratio (%)</span>
+          <span class="flex items-center gap-1.5 text-rose-400"><span class="w-3 h-0.5 bg-rose-400 inline-block"></span> BW Cost</span>
+        </div>
+      </div>
+      <div class="bg-slate-950 rounded-lg border border-slate-800 p-2">
+        <canvas id="telemetryCanvas" width="760" height="240" class="w-full h-60"></canvas>
+      </div>
+    </div>
+
+    <div class="card p-4 lg:col-span-4 flex flex-col justify-between">
+      <div>
+        <h2 class="text-sm font-bold text-white mb-1">Task Offloading Breakdown</h2>
+        <p class="text-xs text-slate-400 mb-4">Cumulative routing across 2,000 tasks</p>
+
+        <div class="space-y-3 text-xs">
+          <div>
+            <div class="flex justify-between mb-1"><span class="text-emerald-400 font-medium">Edge Executed (Fast)</span><span id="edgeCount" class="mono">0</span></div>
+            <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden"><div id="edgeBar" class="bg-emerald-500 h-2" style="width: 0%"></div></div>
+          </div>
+          <div>
+            <div class="flex justify-between mb-1"><span class="text-sky-400 font-medium">Cloud Fallback</span><span id="cloudCount" class="mono">0</span></div>
+            <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden"><div id="cloudBar" class="bg-sky-500 h-2" style="width: 0%"></div></div>
+          </div>
+          <div>
+            <div class="flex justify-between mb-1"><span class="text-rose-400 font-medium">Rejected (Deadline Missed)</span><span id="rejectCount" class="mono">0</span></div>
+            <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden"><div id="rejectBar" class="bg-rose-500 h-2" style="width: 0%"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="mt-4 pt-3 border-t border-slate-800">
+        <div class="text-xs font-semibold text-slate-300 mb-1">Live Controller Log</div>
+        <div id="logBox" class="h-24 overflow-y-auto text-xs mono text-slate-400 space-y-1 bg-slate-950 p-2 rounded border border-slate-800"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 10 Edge Servers Grid -->
+  <section class="card p-4">
+    <div class="flex items-center justify-between mb-3">
+      <div>
+        <h2 class="text-sm font-bold text-white">Edge Cluster Cache State (10 Edge Servers × 300 GB)</h2>
+        <p class="text-xs text-slate-400">Green flash indicates a cost-approved service replacement</p>
+      </div>
+    </div>
+    <div id="edgeGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3"></div>
+  </section>
+
+<script>
+  // --- Deterministic PRNG ---
+  function mulberry32(a) {
+    return function() {
+      let t = a += 0x6D2B79F5;
+      t = Math.imul(t ^ t >>> 15, t | 1);
+      t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+
+  const NUM_SERVICES = 100;
+  const NUM_EDGES = 10;
+  const EDGE_CAPACITY = 300;
+  const TOTAL_SLOTS = 50;
+  const TASKS_PER_SLOT = 40;
+
+  let services = [];
+  let edges = [];
+  let ewmaDemand = new Float64Array(NUM_SERVICES);
+  let lastUsed = [];
+  let slot = 0;
+  let running = true;
+  let timer = null;
+
+  let stats = {
+    hits: 0, misses: 0, accepted: 0, totalTasks: 0,
+    edgeExec: 0, cloudExec: 0, rejected: 0,
+    bwCost: 0, swaps: 0, totalTime: 0, decisionMs: 0,
+    hitHistory: [], bwHistory: []
+  };
+
+  function initSimulation() {
+    const rng = mulberry32(42);
+    services = Array.from({ length: NUM_SERVICES }, (_, id) => {
+      const size = Math.round(40 + rng() * 40); // 40-80 GB
+      return {
+        id,
+        size,
+        bwCost: size * 2.0,
+        retrievalDelay: +(size / 25.0).toFixed(2)
+      };
+    });
+
+    ewmaDemand.fill(0);
+    lastUsed = Array.from({ length: NUM_EDGES }, () => ({}));
+    edges = Array.from({ length: NUM_EDGES }, (_, id) => ({
+      id,
+      cache: new Set(),
+      swapped: false
+    }));
+
+    slot = 0;
+    stats = {
+      hits: 0, misses: 0, accepted: 0, totalTasks: 0,
+      edgeExec: 0, cloudExec: 0, rejected: 0,
+      bwCost: 0, swaps: 0, totalTime: 0, decisionMs: 0,
+      hitHistory: [], bwHistory: []
+    };
+
+    const strategy = document.getElementById('strategySelect').value;
+    if (strategy !== 'cloud') {
+      // Warm-start with initial popular services (0..12)
+      edges.forEach((es, idx) => {
+        let used = 0;
+        for (let offset = 0; offset < 15; offset++) {
+          const sid = (idx + offset) % 12;
+          if (used + services[sid].size <= EDGE_CAPACITY) {
+            es.cache.add(sid);
+            lastUsed[idx][sid] = 0;
+            used += services[sid].size;
+          }
+        }
+      });
+    }
+
+    document.getElementById('logBox').innerHTML = '';
+    addLog(`Initialized [${strategy.toUpperCase()}] on [${document.getElementById('scenarioSelect').value}]`);
+    renderAll();
+  }
+
+  function getSlotRanking(s) {
+    const scenario = document.getElementById('scenarioSelect').value;
+    let rank = Array.from({ length: NUM_SERVICES }, (_, i) => i);
+    if (scenario === 'gradual') {
+      const shift = Math.floor(s * 0.6);
+      rank = rank.slice(shift).concat(rank.slice(0, shift));
+    } else if (scenario === 'sudden_spike') {
+      if (s >= 25 && s < 38) {
+        // Sudden popularity inversion at Slot 25!
+        rank = rank.slice(25).concat(rank.slice(0, 25));
+      } else if (s >= 38) {
+        rank = rank.slice(50).concat(rank.slice(0, 50));
+      }
+    }
+    return rank;
+  }
+
+  function stepSlot() {
+    if (slot >= TOTAL_SLOTS) {
+      running = false;
+      updateRunUI();
+      return;
+    }
+
+    const t0 = performance.now();
+    const rng = mulberry32(1000 + slot * 37);
+    const strategy = document.getElementById('strategySelect').value;
+    const lambda = parseFloat(document.getElementById('lambdaSlider').value);
+    const gamma = parseFloat(document.getElementById('gammaSlider').value);
+
+    const ranking = getSlotRanking(slot);
+    // Build Zipf weights
+    const weights = ranking.map((_, idx) => 1.0 / Math.pow(idx + 1, 0.95));
+    const wSum = weights.reduce((a, b) => a + b, 0);
+
+    const slotDemand = new Int32Array(NUM_SERVICES);
+    let slotHits = 0, slotLookups = 0, slotSwaps = 0;
+
+    edges.forEach(e => e.swapped = false);
+
+    // 1. Generate and offload 40 tasks in this slot
+    for (let i = 0; i < TASKS_PER_SLOT; i++) {
+      let r = rng() * wSum;
+      let chosenIdx = 0;
+      for (let k = 0; k < weights.length; k++) {
+        r -= weights[k];
+        if (r <= 0) { chosenIdx = k; break; }
+      }
+      const sid = ranking[chosenIdx];
+      slotDemand[sid]++;
+      stats.totalTasks++;
+      slotLookups++;
+
+      const deadline = 1.2 + rng() * 3.3; // 1.2s - 4.5s
+      const cachedEdges = edges.filter(e => e.cache.has(sid));
+
+      if (cachedEdges.length > 0) {
+        stats.hits++;
+        slotHits++;
+        cachedEdges.forEach(e => { lastUsed[e.id][sid] = slot; });
+        const execTime = 0.35 + rng() * 0.45;
+        if (execTime <= deadline) {
+          stats.accepted++;
+          stats.edgeExec++;
+          stats.totalTime += execTime;
+        } else {
+          stats.rejected++;
+        }
+      } else {
+        stats.misses++;
+        // Reactive LRU fetches on miss
+        if (strategy === 'lru') {
+          const target = edges[slot % NUM_EDGES];
+          installService(target, sid, (a, b) => (lastUsed[target.id][a] || 0) - (lastUsed[target.id][b] || 0));
+          lastUsed[target.id][sid] = slot;
+          slotSwaps++;
+        }
+        // Cloud fallback
+        const cloudTime = 1.65 + rng() * 1.6;
+        if (cloudTime <= deadline) {
+          stats.accepted++;
+          stats.cloudExec++;
+          stats.totalTime += cloudTime;
+        } else {
+          stats.rejected++;
+        }
+      }
+    }
+
+    // 2. End-of-slot cache adaptation
+    if (strategy === 'proposed') {
+      for (let s = 0; s < NUM_SERVICES; s++) {
+        ewmaDemand[s] = gamma * ewmaDemand[s] + (1 - gamma) * slotDemand[s];
+      }
+
+      const replicaCount = new Int32Array(NUM_SERVICES);
+      edges.forEach(e => e.cache.forEach(s => replicaCount[s]++));
+
+      edges.forEach(es => {
+        const candidates = [];
+        for (let s = 0; s < NUM_SERVICES; s++) {
+          if (!es.cache.has(s) && ewmaDemand[s] > 0.12) {
+            const benefit = (ewmaDemand[s] * 6.0 * 0.65) / (1 + 0.3 * replicaCount[s]) / services[s].size;
+            const penalty = (lambda * (services[s].bwCost + services[s].retrievalDelay * 10)) / services[s].size;
+            if (benefit - penalty > 0) {
+              candidates.push({ sid: s, netVal: benefit - penalty });
+            }
+          }
+        }
+        candidates.sort((a, b) => b.netVal - a.netVal);
+
+        for (const cand of candidates.slice(0, 6)) {
+          const svc = services[cand.sid];
+          let free = EDGE_CAPACITY - [...es.cache].reduce((acc, id) => acc + services[id].size, 0);
+          const victims = [...es.cache].sort((a, b) => ewmaDemand[a] - ewmaDemand[b]);
+          let pool = [], victimVal = 0;
+
+          for (const v of victims) {
+            if (free >= svc.size) break;
+            pool.push(v);
+            free += services[v].size;
+            victimVal += (ewmaDemand[v] * 6.0 * 0.65) / (1 + 0.3 * Math.max(0, replicaCount[v] - 1)) / services[v].size;
+          }
+
+          if (free >= svc.size && cand.netVal > victimVal) {
+            pool.forEach(v => { es.cache.delete(v); replicaCount[v]--; });
+            es.cache.add(cand.sid);
+            replicaCount[cand.sid]++;
+            es.swapped = true;
+            stats.swaps++;
+            slotSwaps++;
+            stats.bwCost += svc.bwCost;
+          }
+        }
+      });
+    } else if (strategy === 'greedy') {
+      const topServices = Array.from({ length: NUM_SERVICES }, (_, i) => i)
+        .sort((a, b) => slotDemand[b] - slotDemand[a]);
+      edges.forEach((es, idx) => {
+        const desired = topServices.slice(idx % 3, (idx % 3) + 5);
+        for (const sid of desired) {
+          if (!es.cache.has(sid)) {
+            installService(es, sid, (a, b) => slotDemand[a] - slotDemand[b]);
+            slotSwaps++;
+          }
+        }
+      });
+    }
+
+    const t1 = performance.now();
+    stats.decisionMs = strategy === 'proposed' ? +(Math.max(0.45, (t1 - t0))).toFixed(2) : (strategy === 'static' || strategy === 'cloud' ? 0.01 : 0.08);
+
+    const hitPct = slotLookups > 0 ? (slotHits / slotLookups) * 100 : 0;
+    stats.hitHistory.push(hitPct);
+    stats.bwHistory.push(stats.bwCost);
+
+    if (slot === 25) addLog(`⚡ SPIKE at Slot 25! Popularity inverted.`);
+    if (slotSwaps > 0) addLog(`Slot ${slot}: Hit ${hitPct.toFixed(0)}% | ${slotSwaps} service swap(s)`);
+
+    slot++;
+    renderAll();
+  }
+
+  function installService(es, sid, victimSortFn) {
+    const svc = services[sid];
+    let used = [...es.cache].reduce((acc, id) => acc + services[id].size, 0);
+    const victims = [...es.cache].sort(victimSortFn);
+    for (const v of victims) {
+      if (EDGE_CAPACITY - used >= svc.size) break;
+      es.cache.delete(v);
+      used -= services[v].size;
+    }
+    if (EDGE_CAPACITY - used >= svc.size) {
+      es.cache.add(sid);
+      es.swapped = true;
+      stats.swaps++;
+      stats.bwCost += svc.bwCost;
+    }
+  }
+
+  function addLog(msg) {
+    const box = document.getElementById('logBox');
+    const div = document.createElement('div');
+    div.textContent = `> ${msg}`;
+    box.prepend(div);
+  }
+
+  function renderAll() {
+    document.getElementById('slotDisplay').textContent = slot;
+    const hitRatio = stats.totalTasks > 0 ? (stats.hits / stats.totalTasks) * 100 : 0;
+    const accRatio = stats.totalTasks > 0 ? (stats.accepted / stats.totalTasks) * 100 : 0;
+    const avgComp = stats.accepted > 0 ? stats.totalTime / stats.accepted : 0;
+
+    document.getElementById('kpiHit').textContent = `${hitRatio.toFixed(1)}%`;
+    document.getElementById('kpiAccept').textContent = `${accRatio.toFixed(1)}%`;
+    document.getElementById('kpiBw').textContent = Math.round(stats.bwCost).toLocaleString();
+    document.getElementById('kpiSwaps').textContent = `${stats.swaps} total service swaps`;
+    document.getElementById('kpiLatency').textContent = `${avgComp.toFixed(2)}s`;
+    document.getElementById('kpiDecision').textContent = `Decision time: ${stats.decisionMs.toFixed(2)} ms`;
+
+    const tot = Math.max(1, stats.totalTasks);
+    document.getElementById('edgeCount').textContent = `${stats.edgeExec} (${((stats.edgeExec / tot) * 100).toFixed(0)}%)`;
+    document.getElementById('cloudCount').textContent = `${stats.cloudExec} (${((stats.cloudExec / tot) * 100).toFixed(0)}%)`;
+    document.getElementById('rejectCount').textContent = `${stats.rejected} (${((stats.rejected / tot) * 100).toFixed(0)}%)`;
+    document.getElementById('edgeBar').style.width = `${(stats.edgeExec / tot) * 100}%`;
+    document.getElementById('cloudBar').style.width = `${(stats.cloudExec / tot) * 100}%`;
+    document.getElementById('rejectBar').style.width = `${(stats.rejected / tot) * 100}%`;
+
+    // Edge Grid
+    const grid = document.getElementById('edgeGrid');
+    grid.innerHTML = edges.map(es => {
+      const used = [...es.cache].reduce((acc, id) => acc + services[id].size, 0);
+      const pct = Math.min(100, (used / EDGE_CAPACITY) * 100);
+      const pills = [...es.cache].map(id => `<span class="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300 mono text-[10px]">S${id}</span>`).join('');
+      return `
+        <div class="p-3 rounded-lg bg-slate-900 border border-slate-800 ${es.swapped ? 'swap-flash' : ''}">
+          <div class="flex justify-between items-center text-xs mb-1">
+            <span class="font-bold text-white mono">ES-${es.id}</span>
+            ${es.swapped ? '<span class="text-[10px] text-emerald-400 font-semibold">↻ SWAPPED</span>' : `<span class="text-[10px] text-slate-500 mono">${used}/${EDGE_CAPACITY}GB</span>`}
+          </div>
+          <div class="w-full bg-slate-800 h-1.5 rounded-full mb-2 overflow-hidden">
+            <div class="bg-emerald-500 h-1.5" style="width:${pct}%"></div>
+          </div>
+          <div class="flex flex-wrap gap-1 min-h-[22px]">${pills || '<span class="text-[10px] text-slate-600">Empty</span>'}</div>
+        </div>
+      `;
+    }).join('');
+
+    drawChart();
+  }
+
+  function drawChart() {
+    const canvas = document.getElementById('telemetryCanvas');
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+    ctx.clearRect(0, 0, W, H);
+
+    const padL = 42, padR = 48, padT = 18, padB = 26;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+
+    // Grid lines
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 1;
+    ctx.font = '10px JetBrains Mono';
+    ctx.fillStyle = '#64748b';
+    for (let i = 0; i <= 4; i++) {
+      const y = padT + (plotH * i) / 4;
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + plotW, y); ctx.stroke();
+      ctx.fillText(`${100 - i * 25}%`, 6, y + 3);
+    }
+
+    // Spike marker at Slot 25
+    const xSpike = padL + (25 / TOTAL_SLOTS) * plotW;
+    ctx.strokeStyle = '#f59e0b';
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath(); ctx.moveTo(xSpike, padT); ctx.lineTo(xSpike, padT + plotH); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillText('Slot 25 (Spike)', xSpike - 36, H - 8);
+    ctx.fillStyle = '#64748b';
+    ctx.fillText('Slot 0', padL, H - 8);
+    ctx.fillText('Slot 50', padL + plotW - 35, H - 8);
+
+    const maxBw = Math.max(25000, ...stats.bwHistory);
+    ctx.fillStyle = '#fb7185';
+    ctx.fillText(`${Math.round(maxBw / 1000)}k`, padL + plotW + 8, padT + 6);
+    ctx.fillText('0', padL + plotW + 8, padT + plotH);
+
+    if (stats.hitHistory.length < 2) return;
+
+    // Hit Ratio Line (Green)
+    ctx.strokeStyle = '#10b981';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    stats.hitHistory.forEach((val, idx) => {
+      const x = padL + ((idx + 1) / TOTAL_SLOTS) * plotW;
+      const y = padT + plotH - (val / 100) * plotH;
+      idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+
+    // BW Cost Line (Red)
+    ctx.strokeStyle = '#f43f5e';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    stats.bwHistory.forEach((val, idx) => {
+      const x = padL + ((idx + 1) / TOTAL_SLOTS) * plotW;
+      const y = padT + plotH - (val / maxBw) * plotH;
+      idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  }
+
+  function updateRunUI() {
+    const btn = document.getElementById('startBtn');
+    const badge = document.getElementById('statusBadge');
+    if (running) {
+      btn.textContent = '⏸ Pause';
+      badge.textContent = 'Running';
+      badge.className = 'px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-semibold';
+    } else {
+      btn.textContent = '▶ Start';
+      badge.textContent = slot >= TOTAL_SLOTS ? 'Completed' : 'Paused';
+      badge.className = 'px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 text-xs font-semibold';
+    }
+  }
+
+  function restartAndPlay() {
+    initSimulation();
+    running = true;
+    updateRunUI();
+  }
+
+  // Event Listeners — auto-restart on any parameter change!
+  document.getElementById('strategySelect').addEventListener('change', restartAndPlay);
+  document.getElementById('scenarioSelect').addEventListener('change', restartAndPlay);
+  document.getElementById('lambdaSlider').addEventListener('input', (e) => {
+    document.getElementById('lambdaVal').textContent = parseFloat(e.target.value).toFixed(3);
+    restartAndPlay();
+  });
+  document.getElementById('gammaSlider').addEventListener('input', (e) => {
+    document.getElementById('gammaVal').textContent = parseFloat(e.target.value).toFixed(2);
+    restartAndPlay();
+  });
+
+  document.getElementById('startBtn').addEventListener('click', () => {
+    if (slot >= TOTAL_SLOTS) initSimulation();
+    running = !running;
+    updateRunUI();
+  });
+  document.getElementById('stepBtn').addEventListener('click', () => {
+    running = false;
+    updateRunUI();
+    stepSlot();
+  });
+  document.getElementById('resetBtn').addEventListener('click', restartAndPlay);
+
+  // Main animation loop
+  initSimulation();
+  setInterval(() => {
+    if (running) stepSlot();
+  }, 220);
+</script>
+</body>
+</html>

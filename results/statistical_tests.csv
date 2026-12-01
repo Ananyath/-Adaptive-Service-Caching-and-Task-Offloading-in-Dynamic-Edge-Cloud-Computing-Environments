@@ -1,0 +1,33 @@
+Scenario,Comparison,Metric,Proposed Mean,Baseline Mean,t-statistic,p-value,Significant (p < 0.05)
+gradual,Proposed vs Static (Base),Cache Hit Ratio (%),58.393,50.513,10.608,4.4777e-08,Yes
+gradual,Proposed vs Static (Base),Accepted Task Ratio (%),63.467,55.747,10.592,4.5625e-08,Yes
+gradual,Proposed vs Static (Base),Replacement Bandwidth Cost,8513.667,0.0,40.59,6.3395e-16,Yes
+gradual,Proposed vs Static (Base),Avg Completion Time (s),1.094,1.127,-6.493,1.4184e-05,Yes
+gradual,Proposed vs LRU,Cache Hit Ratio (%),58.393,74.693,-48.924,4.7210e-17,Yes
+gradual,Proposed vs LRU,Accepted Task Ratio (%),63.467,78.763,-42.42,3.4356e-16,Yes
+gradual,Proposed vs LRU,Replacement Bandwidth Cost,8513.667,30769.027,-31.123,2.5118e-14,Yes
+gradual,Proposed vs LRU,Avg Completion Time (s),1.094,1.047,12.355,6.4308e-09,Yes
+gradual,Proposed vs LFU,Cache Hit Ratio (%),58.393,65.43,-11.229,2.1825e-08,Yes
+gradual,Proposed vs LFU,Accepted Task Ratio (%),63.467,70.167,-10.764,3.7246e-08,Yes
+gradual,Proposed vs LFU,Replacement Bandwidth Cost,8513.667,42099.32,-30.642,3.1151e-14,Yes
+gradual,Proposed vs LFU,Avg Completion Time (s),1.094,1.066,7.223,4.4028e-06,Yes
+gradual,Proposed vs Greedy,Cache Hit Ratio (%),58.393,47.267,23.159,1.4605e-12,Yes
+gradual,Proposed vs Greedy,Accepted Task Ratio (%),63.467,51.04,26.915,1.8599e-13,Yes
+gradual,Proposed vs Greedy,Replacement Bandwidth Cost,8513.667,79859.513,-59.108,3.3848e-18,Yes
+gradual,Proposed vs Greedy,Avg Completion Time (s),1.094,1.247,-25.327,4.2887e-13,Yes
+sudden_spike,Proposed vs Static (Base),Cache Hit Ratio (%),54.16,27.133,57.581,4.8765e-18,Yes
+sudden_spike,Proposed vs Static (Base),Accepted Task Ratio (%),58.89,32.417,53.823,1.2495e-17,Yes
+sudden_spike,Proposed vs Static (Base),Replacement Bandwidth Cost,12839.613,0.0,93.434,5.6547e-21,Yes
+sudden_spike,Proposed vs Static (Base),Avg Completion Time (s),1.134,1.37,-27.168,1.6353e-13,Yes
+sudden_spike,Proposed vs LRU,Cache Hit Ratio (%),54.16,72.847,-36.567,2.6988e-15,Yes
+sudden_spike,Proposed vs LRU,Accepted Task Ratio (%),58.89,76.507,-33.658,8.5059e-15,Yes
+sudden_spike,Proposed vs LRU,Replacement Bandwidth Cost,12839.613,32806.607,-32.348,1.4731e-14,Yes
+sudden_spike,Proposed vs LRU,Avg Completion Time (s),1.134,1.081,16.375,1.5862e-10,Yes
+sudden_spike,Proposed vs LFU,Cache Hit Ratio (%),54.16,57.467,-5.95,3.5492e-05,Yes
+sudden_spike,Proposed vs LFU,Accepted Task Ratio (%),58.89,61.85,-5.538,7.3089e-05,Yes
+sudden_spike,Proposed vs LFU,Replacement Bandwidth Cost,12839.613,51606.853,-42.665,3.1710e-16,Yes
+sudden_spike,Proposed vs LFU,Avg Completion Time (s),1.134,1.138,-1.261,2.2779e-01,No
+sudden_spike,Proposed vs Greedy,Cache Hit Ratio (%),54.16,44.113,25.872,3.2023e-13,Yes
+sudden_spike,Proposed vs Greedy,Accepted Task Ratio (%),58.89,47.907,27.42,1.4402e-13,Yes
+sudden_spike,Proposed vs Greedy,Replacement Bandwidth Cost,12839.613,85062.32,-72.971,1.7884e-19,Yes
+sudden_spike,Proposed vs Greedy,Avg Completion Time (s),1.134,1.29,-26.126,2.7996e-13,Yes

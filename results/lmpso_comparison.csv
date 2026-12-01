@@ -1,0 +1,5 @@
+Method,Accepted Task Ratio (%),Deadline Satisfaction (%),Avg Completion Time (s),Resource Utilization (%),Cache Hit Ratio (%),Replacement Bandwidth Cost,Replacement Downtime (s),Total Swaps,Adaptation Time (slots),Decision Time/Update (ms)
+LMPSO (Static - Base Paper),43.0,43.0,1.2324,3.37,37.7,0.0,0.0,0,25,411.46
+LMPSO (Dynamic Re-Opt),63.6,63.6,1.1664,5.02,60.05,23948.0,957.91,403,1,412.72
+Greedy (Cost-Blind),50.3,50.3,1.2766,4.0,46.55,79652.2,3186.12,1347,3,0.05
+Proposed (Cost-Aware),59.1,59.1,1.1471,4.67,54.5,13697.6,547.89,246,3,2.108
